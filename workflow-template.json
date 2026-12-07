@@ -1,0 +1,303 @@
+{
+  "name": "Supervision Upto Now - Branch Sales Report (Template)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -1552,
+        -368
+      ],
+      "id": "ee2fc8ff-1086-42ba-9d2e-61e37d1ec180",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1536,
+        -128
+      ],
+      "id": "fa078bb2-7ecb-421d-b0b4-c8c51c583118",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "SET_GOOGLE_SHEET_ID_1",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "SET_SHEET_TAB_NAME_1",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1232,
+        -256
+      ],
+      "id": "1c6a901b-af34-4cda-b9e9-5a72b0bb7236",
+      "name": "Get row(s) in sheet"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$json.host}}/svr3/app/dashboard/new_sales_dashboard/new_sales_dashboard.php?action=view",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "SET_ERP_REQUEST_BODY_WITH_N8N_CREDENTIAL_FIELDS",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -592,
+        -224
+      ],
+      "id": "e6d3e5e5-6591-4e64-8636-98f608b9ada6",
+      "name": "HTTP Request",
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "operation": "sendPhoto",
+        "chatId": "SET_TELEGRAM_CHAT_ID",
+        "binaryData": true,
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -48,
+        -224
+      ],
+      "id": "22901115-03df-463c-9301-12b35faa09e4",
+      "name": "Send a photo message",
+      "webhookId": "9feb8f3d-8248-412f-9277-49a85e3de417",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const configs = $('Code in JavaScript').all().map(i => i.json || {});\nconst inputs = $input.all();\nconst num = v => { const n = Number(String(v ?? 0).replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };\nconst key = s => String(s || '').trim().toUpperCase().replace(/\\s+/g, ' ');\nconst esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\\"/g, '&quot;').replace(/[\\r\\n]+/g, ' ');\nconst money0 = n => Math.round(num(n)).toLocaleString('en-US');\nconst money2 = n => num(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });\nconst signed = n => n < 0 ? '-' + money0(Math.abs(n)) : money0(n);\nconst accounting = n => n < 0 ? '(' + money0(Math.abs(n)) + ')' : money0(n);\nconst fmtDate = value => { const s = String(value || new Date().toISOString().slice(0,10)); const m = s.match(/^(\\d{4})-(\\d{2})-(\\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] : s; };\nconst cell = (text, bg, align, bold, size, color, pad, span, width) => '<TD' + (span > 1 ? ' COLSPAN=\"' + span + '\"' : '') + (width ? ' WIDTH=\"' + width + '\"' : '') + ' BGCOLOR=\"' + bg + '\" ALIGN=\"' + (align || 'CENTER') + '\" CELLPADDING=\"' + (pad || 6) + '\"><FONT FACE=\"Arial\" POINT-SIZE=\"' + (size || 10) + '\" COLOR=\"' + (color || '#0f172a') + '\">' + (bold ? '<B>' + text + '</B>' : text) + '</FONT></TD>';\nreturn inputs.map((input, index) => {\n  const config = configs[index] || {};\n  let raw = input.json && input.json.data;\n  if (typeof raw === 'string') { try { raw = JSON.parse(raw); } catch (e) { raw = []; } }\n  const actualRows = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.data) ? raw.data : []);\n  const actualMap = new Map();\n  for (const r of actualRows) {\n    const name = String(r.name || r.branch || r.location || '').replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').trim(); if (!name || (index === 1 && /BAKE\\s*BAR/i.test(name))) continue;\n    const k = key(name), prev = actualMap.get(k) || { name, amount: 0 };\n    prev.amount += num(r.amount ?? r.netSale ?? r.actual) - num(r.discount); actualMap.set(k, prev);\n  }\n  const targetRows = Array.isArray(config.targets) ? config.targets : [];\n  const targetMap = new Map();\n  for (const t of targetRows) {\n    const name = String(t.branch || t.name || '').trim(); if (!name) continue;\n    const k = key(name), prev = targetMap.get(k) || { name, target: 0 };\n    prev.target += num(t.target ?? t.amount); targetMap.set(k, prev);\n  }\n  const allKeys = new Set([...targetMap.keys(), ...actualMap.keys()]);\n  const rows = [...allKeys].map(k => {\n    const t = targetMap.get(k) || { name: '', target: 0 }, a = actualMap.get(k) || { name: '', amount: 0 };\n    const target = t.target, actual = a.amount;\n    return { branch: t.name || a.name, target, actual, difference: actual - target, achievement: target > 0 ? actual / target * 100 : null };\n  }).filter(r => r.branch && !(index === 1 && /BAKE\\s*BAR/i.test(String(r.branch).replace(/\\u00a0/g, ' ')))).sort((a,b) => (b.achievement ?? -1) - (a.achievement ?? -1) || b.actual - a.actual || a.branch.localeCompare(b.branch));\n  const totalTarget = rows.reduce((s,r) => s + r.target, 0), totalActual = rows.reduce((s,r) => s + r.actual, 0), totalDiff = totalActual - totalTarget;\n  const totalAch = totalTarget > 0 ? totalActual / totalTarget * 100 : null;\n  const company = String(config.company || (index === 1 ? 'Bake Bar' : 'FLI SUPER'));\n  const bake = /bake/i.test(company), date = fmtDate(config.reportDate || config.date);\n  const now = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, timeZone: 'Asia/Colombo' });\n  let parts = [];\n  if (bake) {\n    const header = '<TR>' + ['#','LOCATION','TARGET','ACTUAL','DIFFERENCE','ACHIEVEMENT'].map((h,i)=>cell(h,'#0d1b3e',i < 2 ? (i === 0 ? 'CENTER' : 'LEFT') : 'CENTER',true,16,'#ffffff',14,[1,11,3,3,3,3][i],[50,540,200,200,200,200][i])).join('') + '</TR>';\n    const body = rows.map((r,i) => {\n      const bg = r.achievement === null ? '#ffffff' : r.achievement >= 100 ? '#fff275' : r.achievement >= 90 ? '#8ab4f8' : r.achievement >= 75 ? '#d7aebf' : '#ffffff';\n      const vals = [String(i+1),esc(r.branch),money0(r.target),money0(r.actual),accounting(r.difference),r.achievement === null ? 'N/A' : Math.round(r.achievement) + '%'];\n      return '<TR>' + vals.map((v,j)=>cell(v,bg,j < 2 ? (j === 0 ? 'CENTER' : 'LEFT') : 'CENTER',true,16,'#0f172a',14,[1,11,3,3,3,3][j],[50,540,200,200,200,200][j])).join('') + '</TR>';\n    }).join('');\n    const total = '<TR>' + ['#', 'TOTAL', money0(totalTarget), money0(totalActual), accounting(totalDiff), totalAch === null ? 'N/A' : totalAch.toFixed(2) + '%'].map((v,j)=>cell(v,'#0d1b3e',j < 2 ? (j === 0 ? 'CENTER' : 'LEFT') : 'CENTER',true,16,'#ffffff',14,[1,11,3,3,3,3][j],[50,540,200,200,200,200][j])).join('') + '</TR>';\n    parts.push('<TR><TD COLSPAN=\"24\" BGCOLOR=\"#0d1b3e\" ALIGN=\"CENTER\"><FONT FACE=\"Arial\" POINT-SIZE=\"30\" COLOR=\"#ffffff\"><B>BAKE BAR  |  DAILY NET SALE VS TARGET</B></FONT></TD></TR>');\n    parts.push('<TR><TD COLSPAN=\"24\" BGCOLOR=\"#0d1b3e\" ALIGN=\"CENTER\"><FONT FACE=\"Arial\" POINT-SIZE=\"16\" COLOR=\"#e2e8f0\"><B>DATE : ' + esc(date) + '  |  TIME : ' + esc(now) + '</B></FONT></TD></TR>');\n    parts.push('<TR>' + cell('TOTAL TARGET  ' + money0(totalTarget),'#1e73be','CENTER',true,20,'#ffffff',18,6) + cell('TOTAL NET SALE  ' + money0(totalActual),'#14a2b8','CENTER',true,20,'#ffffff',18,6) + cell('DIFFERENCE  ' + signed(totalDiff),'#e66824','CENTER',true,20,'#ffffff',18,6) + cell('ACHIEVEMENT  ' + (totalAch === null ? 'N/A' : totalAch.toFixed(2) + '%'),'#269347','CENTER',true,20,'#ffffff',18,6) + '</TR>');\n    parts.push(header); parts.push(body); parts.push(total);\n    parts.push('<TR><TD COLSPAN=\"24\" BGCOLOR=\"#ffffff\" ALIGN=\"CENTER\"><FONT FACE=\"Arial\" POINT-SIZE=\"14\" COLOR=\"#475569\"><B>100%+ YELLOW  |  90%+ LIGHT BLUE  |  75%+ LIGHT PINK  |  BELOW 75% WHITE</B></FONT></TD></TR>');\n  } else {\n    const header = '<TR>' + ['#','LOCATION','TARGET','ACTUAL','DIFFERENCE','ACHIEVEMENT'].map((h,i)=>cell(h,'#0d1b3e',i < 2 ? (i === 0 ? 'CENTER' : 'LEFT') : 'CENTER',true,16,'#ffffff',14,[1,11,3,3,3,3][i],[50,540,200,200,200,200][i])).join('') + '</TR>';\n    const body = rows.map((r,i) => {\n      const bg = r.achievement === null ? '#ffffff' : r.achievement >= 100 ? '#fff275' : r.achievement >= 90 ? '#8ab4f8' : r.achievement >= 75 ? '#d7aebf' : '#ffffff';\n      const vals = [String(i+1),esc(r.branch),money0(r.target),money0(r.actual),accounting(r.difference),r.achievement === null ? 'N/A' : Math.round(r.achievement) + '%'];\n      return '<TR>' + vals.map((v,j)=>cell(v,bg,j < 2 ? (j === 0 ? 'CENTER' : 'LEFT') : 'CENTER',true,16,'#0f172a',14,[1,11,3,3,3,3][j],[50,540,200,200,200,200][j])).join('') + '</TR>';\n    }).join('');\n    const total = '<TR>' + ['#', 'TOTAL', money0(totalTarget), money0(totalActual), accounting(totalDiff), totalAch === null ? 'N/A' : totalAch.toFixed(2) + '%'].map((v,j)=>cell(v,'#0d1b3e',j < 2 ? (j === 0 ? 'CENTER' : 'LEFT') : 'CENTER',true,16,'#ffffff',14,[1,11,3,3,3,3][j],[50,540,200,200,200,200][j])).join('') + '</TR>';\n    parts.push('<TR><TD COLSPAN=\"24\" BGCOLOR=\"#0d1b3e\" ALIGN=\"CENTER\"><FONT FACE=\"Arial\" POINT-SIZE=\"30\" COLOR=\"#ffffff\"><B>' + esc(company) + '  |  DAILY NET SALE VS TARGET</B></FONT></TD></TR>');\n    parts.push('<TR><TD COLSPAN=\"24\" BGCOLOR=\"#0d1b3e\" ALIGN=\"CENTER\"><FONT FACE=\"Arial\" POINT-SIZE=\"16\" COLOR=\"#e2e8f0\"><B>DATE : ' + esc(date) + '  |  TIME : ' + esc(now) + '</B></FONT></TD></TR>');\n    parts.push('<TR>' + cell('TOTAL TARGET  ' + money0(totalTarget),'#1e73be','CENTER',true,20,'#ffffff',18,6) + cell('TOTAL NET SALE  ' + money0(totalActual),'#14a2b8','CENTER',true,20,'#ffffff',18,6) + cell('DIFFERENCE  ' + signed(totalDiff),'#e66824','CENTER',true,20,'#ffffff',18,6) + cell('ACHIEVEMENT  ' + (totalAch === null ? 'N/A' : totalAch.toFixed(2) + '%'),'#269347','CENTER',true,20,'#ffffff',18,6) + '</TR>');\n    parts.push(header); parts.push(body); parts.push(total);\n    parts.push('<TR><TD COLSPAN=\"24\" BGCOLOR=\"#ffffff\" ALIGN=\"CENTER\"><FONT FACE=\"Arial\" POINT-SIZE=\"14\" COLOR=\"#475569\"><B>100%+ YELLOW  |  90%+ LIGHT BLUE  |  75%+ LIGHT PINK  |  BELOW 75% WHITE</B></FONT></TD></TR>');\n  }\n  const graph = 'digraph G { graph [bgcolor=\"#f4f7fb\", pad=\"0.18\"]; node [shape=plain, fontname=\"Arial\"]; report [label=<<TABLE BORDER=\"0\" CELLBORDER=\"1\" COLOR=\"#d5deea\" CELLSPACING=\"2\" CELLPADDING=\"4\">' + parts.join('') + '</TABLE>>]; }';\n  return { json: { body: { graph: graph.replace(/ COLSPAN=\"1\"/g, ''), format: 'png' } } };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -416,
+        -224
+      ],
+      "id": "986a5ce2-9d0c-4e52-b13d-7635b8a2f298",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://quickchart.io/graphviz",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "SET_ERP_REQUEST_BODY_WITH_N8N_CREDENTIAL_FIELDS",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -240,
+        -224
+      ],
+      "id": "b241ec0c-f3d1-47c6-8685-d851ab9d8be1",
+      "name": "HTTP Request1"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "SET_GOOGLE_SHEET_ID_2",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "SET_SHEET_TAB_NAME_2",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1024,
+        -368
+      ],
+      "id": "faff0c00-8560-4275-807c-eb5cd873fadb",
+      "name": "Get row(s) in sheet1",
+      "executeOnce": true
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        -944,
+        -80
+      ],
+      "id": "5fa9f02a-9f02-4ff0-bf41-e562f5491ac7",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(item => item.json);\nconst today = $now.setZone('Asia/Colombo').toISODate();\nconst number = value => { const n = Number(String(value ?? '').replace(/,/g, '').trim()); return Number.isFinite(n) ? n : 0; };\nconst dateKey = value => {\n  if (typeof value === 'number' && Number.isFinite(value)) return new Date(Date.UTC(1899, 11, 30) + value * 86400000).toISOString().slice(0, 10);\n  const s = String(value ?? '').trim();\n  let m = s.match(/^(\\d{1,2})[-/.](\\d{1,2})[-/.](\\d{2,4})$/);\n  if (m) { const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]); return String(y).padStart(4, '0') + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[1]).padStart(2, '0'); }\n  m = s.match(/^(\\d{4}-\\d{2}-\\d{2})/);\n  return m ? m[1] : '';\n};\nconst mainTargets = rows.filter(r => r['Branch Name'] && dateKey(r.Date) === today).map(r => ({ branch: String(r['Branch Name']).trim(), target: number(r.Target) })).filter(r => r.branch);\nconst hotTargets = rows.filter(r => r.Branch && dateKey(r.Date) === today).map(r => ({ branch: String(r.Branch).trim(), target: number(r.Target) })).filter(r => r.branch && r.target > 0);\nconst bakeNames = new Set(['BB - BAKE BAR','BP2 - BOPITIYA 2','GP - GAMPAHA','KT - KUPPIYAWATTA','MK - MAKOLA','NH - NAHENA','RG - RAJAGIRIYA','TG2 - TOWN GANEMULLA 2','WR - WARAGODA']);\nreturn [\n { json: { reportDate: today, company: 'FLI SUPER', host: 'https://SET_FLI_ERP_HOST', user_index: 0, supplier: null, targets: mainTargets.filter(r => !bakeNames.has(r.branch.toUpperCase())) } },\n { json: { reportDate: today, company: 'Bake Bar', host: 'https://SET_BAKEBAR_ERP_HOST', user_index: 0, supplier: null, targets: mainTargets.filter(r => bakeNames.has(r.branch.toUpperCase())) } },\n { json: { reportDate: today, company: 'SS HOT KITCHEN', host: 'https://SET_FLI_ERP_HOST', user_index: 0, supplier: null, targets: hotTargets } }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -768,
+        -224
+      ],
+      "id": "bcecd810-eee0-476f-bded-b3ec5649d6a1",
+      "name": "Code in JavaScript"
+    }
+  ],
+  "connections": {
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a photo message": {
+      "main": [
+        []
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "Send a photo message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet1": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [],
+  "id": "BGD08x4j5M49H25s"
+}
+
