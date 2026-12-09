@@ -4,17 +4,20 @@ Public, credential-free n8n templates for FLI Super, Bake Bar, and SS Hot Kitche
 
 ## Workflows
 
-- `workflow-template.json`: the 15-minute sales report template with a manual trigger.
+- `workflow-template.json`: the 15-minute sales report template with a manual trigger. It renders a branded HTML/CSS PNG through HTML/CSS to Image.
 - `workflow-with-stock-report-template.json`: the combined sales and balance stock report export, with manual and scheduled triggers.
-- Sales reports calculate target, actual, difference, achievement, and totals, then format PNG reports for Telegram.
+- Reports calculate target, actual, difference, achievement, and totals for Telegram.
 - Report rows use the achievement bands: 100%+ yellow, 90%+ light blue, 75%+ light pink, below 75% white.
 
 ## Import and configure
 
 1. Import the required workflow JSON into n8n.
-2. Add credentials in n8n for Google Sheets, ERP HTTP Basic Auth, and Telegram. Credential records and IDs are intentionally excluded from the exports.
-3. Replace Google Sheet IDs, sheet tab names, ERP hosts, supplier/company settings, and Telegram chat IDs with your own values.
-4. Review the workflow settings and run a manual execution before enabling the schedule.
+2. Add Google Sheets, ERP HTTP Basic Auth, and Telegram credentials.
+3. Add an HTTP Basic Auth credential for HTML/CSS to Image. Use your HCTI API ID as the username and API key as the password, then select it on `Render Report with HTML/CSS to Image`.
+4. Replace Google Sheet IDs, sheet tab names, ERP hosts, supplier/company settings, and Telegram chat IDs with your own values.
+5. Run a manual execution and confirm the PNG arrives in Telegram before enabling the schedule.
+
+HCTI renders the HTML/CSS into a hosted PNG URL. The generated sales report HTML/data is sent to HCTI, and the returned image is downloaded by the workflow for Telegram.
 
 ## Stock report status
 
@@ -23,7 +26,5 @@ The combined stock workflow includes the ERP stock CSV download path, branch sto
 ## Security
 
 This repository intentionally excludes bot tokens, ERP passwords, OAuth credentials, spreadsheet IDs, chat IDs, and live sales/target data. Keep all secrets in n8n Credentials or environment variables; do not commit them here.
-
-The report renderer uses QuickChart to produce PNG output. Review the data sent to external services for your own privacy requirements.
 
 No license is granted by this repository unless one is added separately.
