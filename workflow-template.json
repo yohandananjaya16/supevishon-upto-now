@@ -248,7 +248,9 @@
       ]
     },
     "Send a photo message": {
-      "main": []
+      "main": [
+        []
+      ]
     },
     "Code in JavaScript1": {
       "main": [
@@ -296,20 +298,24 @@
     },
     "Render Report with HTML/CSS to Image": {
       "main": [
-        {
-          "type": "main",
-          "index": 0,
-          "node": "Download Rendered Report PNG"
-        }
+        [
+          {
+            "type": "main",
+            "node": "Download Rendered Report PNG",
+            "index": 0
+          }
+        ]
       ]
     },
     "Download Rendered Report PNG": {
       "main": [
-        {
-          "type": "main",
-          "index": 0,
-          "node": "Send a photo message"
-        }
+        [
+          {
+            "type": "main",
+            "node": "Send a photo message",
+            "index": 0
+          }
+        ]
       ]
     }
   },
