@@ -1,0 +1,500 @@
+{
+  "name": "15-Minute Branch Sales - FLI + BakeBar +Hotkitchen",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -1552,
+        -368
+      ],
+      "id": "ee2fc8ff-1086-42ba-9d2e-61e37d1ec180",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1536,
+        -144
+      ],
+      "id": "fa078bb2-7ecb-421d-b0b4-c8c51c583118",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "documentId": "SET_GOOGLE_SHEET_ID",
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1232,
+        -256
+      ],
+      "id": "1c6a901b-af34-4cda-b9e9-5a72b0bb7236",
+      "name": "Get row(s) in sheet"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$json.host}}/svr3/app/dashboard/new_sales_dashboard/new_sales_dashboard.php?action=view",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"f_date\":\"{{$json.reportDate}}\",\"t_date\":\"{{$json.reportDate}}\",\"s_time\":\"\",\"e_time\":\"\",\"company_index\":1,\"type\":\"5\",\"branch\":null,\"supplier\":{{ JSON.stringify($json.supplier) }},\"group_index\":1,\"user_index\":\"{{$json.user_index}}\"}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -592,
+        -224
+      ],
+      "id": "e6d3e5e5-6591-4e64-8636-98f608b9ada6",
+      "name": "HTTP Request",
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "operation": "sendPhoto",
+        "chatId": "SET_TELEGRAM_CHAT_ID",
+        "binaryData": true,
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -48,
+        -224
+      ],
+      "id": "22901115-03df-463c-9301-12b35faa09e4",
+      "name": "Send a photo message",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const configs = $('Code in JavaScript').all().map(i => i.json || {});\nconst inputs = $input.all();\nconst num = v => { const n = Number(String(v ?? 0).replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };\nconst key = s => String(s || '').trim().toUpperCase().replace(/\\s+/g, ' ');\nconst esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\\"/g, '&quot;').replace(/[\\r\\n]+/g, ' ');\nconst money0 = n => Math.round(num(n)).toLocaleString('en-US');\nconst money2 = n => num(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });\nconst signed = n => n < 0 ? '-' + money0(Math.abs(n)) : money0(n);\nconst accounting = n => n < 0 ? '(' + money0(Math.abs(n)) + ')' : money0(n);\nconst fmtDate = value => { const s = String(value || new Date().toISOString().slice(0,10)); const m = s.match(/^(\\d{4})-(\\d{2})-(\\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] : s; };\nconst cell = (text, bg, align, bold, size, color, pad, span, width) => '<TD' + (span > 1 ? ' COLSPAN=\"' + span + '\"' : '') + (width ? ' WIDTH=\"' + width + '\"' : '') + ' BGCOLOR=\"' + bg + '\" ALIGN=\"' + (align || 'CENTER') + '\" CELLPADDING=\"' + (pad || 6) + '\"><FONT FACE=\"Arial\" POINT-SIZE=\"' + (size || 10) + '\" COLOR=\"' + (color || '#0f172a') + '\">' + (bold ? '<B>' + text + '</B>' : text) + '</FONT></TD>';\nreturn inputs.map((input, index) => {\n  const config = configs[index] || {};\n  let raw = input.json && input.json.data;\n  if (typeof raw === 'string') { try { raw = JSON.parse(raw); } catch (e) { raw = []; } }\n  const actualRows = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.data) ? raw.data : []);\n  const actualMap = new Map();\n  for (const r of actualRows) {\n    const name = String(r.name || r.branch || r.location || '').replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').trim(); if (!name || (index === 1 && /BAKE\\s*BAR/i.test(name))) continue;\n    const k = key(name), prev = actualMap.get(k) || { name, amount: 0 };\n    prev.amount += num(r.amount ?? r.netSale ?? r.actual) - num(r.discount); actualMap.set(k, prev);\n  }\n  const targetRows = Array.isArray(config.targets) ? config.targets : [];\n  const targetMap = new Map();\n  for (const t of targetRows) {\n    const name = String(t.branch || t.name || '').trim(); if (!name) continue;\n    const k = key(name), prev = targetMap.get(k) || { name, target: 0 };\n    prev.target += num(t.target ?? t.amount); targetMap.set(k, prev);\n  }\n  const allKeys = new Set([...targetMap.keys(), ...actualMap.keys()]);\n  const rows = [...allKeys].map(k => {\n    const t = targetMap.get(k) || { name: '', target: 0 }, a = actualMap.get(k) || { name: '', amount: 0 };\n    const target = t.target, actual = a.amount;\n    return { branch: t.name || a.name, target, actual, difference: actual - target, achievement: target > 0 ? actual / target * 100 : null };\n  }).filter(r => r.branch && !(index === 1 && /BAKE\\s*BAR/i.test(String(r.branch).replace(/\\u00a0/g, ' ')))).sort((a,b) => (b.achievement ?? -1) - (a.achievement ?? -1) || b.actual - a.actual || a.branch.localeCompare(b.branch));\n  const totalTarget = rows.reduce((s,r) => s + r.target, 0), totalActual = rows.reduce((s,r) => s + r.actual, 0), totalDiff = totalActual - totalTarget;\n  const totalAch = totalTarget > 0 ? totalActual / totalTarget * 100 : null;\n  const company = String(config.company || (index === 1 ? 'Bake Bar' : 'FLI SUPER'));\n  const bake = /bake/i.test(company), date = fmtDate(config.reportDate || config.date);\n  const now = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, timeZone: 'Asia/Colombo' });\n  let parts = [];\n  if (bake) {\n    const header = '<TR>' + ['#','LOCATION','TARGET','ACTUAL','DIFFERENCE','ACHIEVEMENT'].map((h,i)=>cell(h,'#0d1b3e',i < 2 ? (i === 0 ? 'CENTER' : 'LEFT') : 'CENTER',true,16,'#ffffff',14,[1,11,3,3,3,3][i],[50,540,200,200,200,200][i])).join('') + '</TR>';\n    const body = rows.map((r,i) => {\n      const bg = r.achievement === null ? '#ffffff' : r.achievement >= 100 ? '#fff275' : r.achievement >= 90 ? '#8ab4f8' : r.achievement >= 75 ? '#d7aebf' : '#ffffff';\n      const vals = [String(i+1),esc(r.branch),money0(r.target),money0(r.actual),accounting(r.difference),r.achievement === null ? 'N/A' : Math.round(r.achievement) + '%'];\n      return '<TR>' + vals.map((v,j)=>cell(v,bg,j < 2 ? (j === 0 ? 'CENTER' : 'LEFT') : 'CENTER',true,16,'#0f172a',14,[1,11,3,3,3,3][j],[50,540,200,200,200,200][j])).join('') + '</TR>';\n    }).join('');\n    const total = '<TR>' + ['#', 'TOTAL', money0(totalTarget), money0(totalActual), accounting(totalDiff), totalAch === null ? 'N/A' : totalAch.toFixed(2) + '%'].map((v,j)=>cell(v,'#0d1b3e',j < 2 ? (j === 0 ? 'CENTER' : 'LEFT') : 'CENTER',true,16,'#ffffff',14,[1,11,3,3,3,3][j],[50,540,200,200,200,200][j])).join('') + '</TR>';\n    parts.push('<TR><TD COLSPAN=\"24\" BGCOLOR=\"#0d1b3e\" ALIGN=\"CENTER\"><FONT FACE=\"Arial\" POINT-SIZE=\"30\" COLOR=\"#ffffff\"><B>BAKE BAR  |  DAILY NET SALE VS TARGET</B></FONT></TD></TR>');\n    parts.push('<TR><TD COLSPAN=\"24\" BGCOLOR=\"#0d1b3e\" ALIGN=\"CENTER\"><FONT FACE=\"Arial\" POINT-SIZE=\"16\" COLOR=\"#e2e8f0\"><B>DATE : ' + esc(date) + '  |  TIME : ' + esc(now) + '</B></FONT></TD></TR>');\n    parts.push('<TR>' + cell('TOTAL TARGET  ' + money0(totalTarget),'#1e73be','CENTER',true,20,'#ffffff',18,6) + cell('TOTAL NET SALE  ' + money0(totalActual),'#14a2b8','CENTER',true,20,'#ffffff',18,6) + cell('DIFFERENCE  ' + signed(totalDiff),'#e66824','CENTER',true,20,'#ffffff',18,6) + cell('ACHIEVEMENT  ' + (totalAch === null ? 'N/A' : totalAch.toFixed(2) + '%'),'#269347','CENTER',true,20,'#ffffff',18,6) + '</TR>');\n    parts.push(header); parts.push(body); parts.push(total);\n    parts.push('<TR><TD COLSPAN=\"24\" BGCOLOR=\"#ffffff\" ALIGN=\"CENTER\"><FONT FACE=\"Arial\" POINT-SIZE=\"14\" COLOR=\"#475569\"><B>100%+ YELLOW  |  90%+ LIGHT BLUE  |  75%+ LIGHT PINK  |  BELOW 75% WHITE</B></FONT></TD></TR>');\n  } else {\n    const header = '<TR>' + ['#','LOCATION','TARGET','ACTUAL','DIFFERENCE','ACHIEVEMENT'].map((h,i)=>cell(h,'#0d1b3e',i < 2 ? (i === 0 ? 'CENTER' : 'LEFT') : 'CENTER',true,16,'#ffffff',14,[1,11,3,3,3,3][i],[50,540,200,200,200,200][i])).join('') + '</TR>';\n    const body = rows.map((r,i) => {\n      const bg = r.achievement === null ? '#ffffff' : r.achievement >= 100 ? '#fff275' : r.achievement >= 90 ? '#8ab4f8' : r.achievement >= 75 ? '#d7aebf' : '#ffffff';\n      const vals = [String(i+1),esc(r.branch),money0(r.target),money0(r.actual),accounting(r.difference),r.achievement === null ? 'N/A' : Math.round(r.achievement) + '%'];\n      return '<TR>' + vals.map((v,j)=>cell(v,bg,j < 2 ? (j === 0 ? 'CENTER' : 'LEFT') : 'CENTER',true,16,'#0f172a',14,[1,11,3,3,3,3][j],[50,540,200,200,200,200][j])).join('') + '</TR>';\n    }).join('');\n    const total = '<TR>' + ['#', 'TOTAL', money0(totalTarget), money0(totalActual), accounting(totalDiff), totalAch === null ? 'N/A' : totalAch.toFixed(2) + '%'].map((v,j)=>cell(v,'#0d1b3e',j < 2 ? (j === 0 ? 'CENTER' : 'LEFT') : 'CENTER',true,16,'#ffffff',14,[1,11,3,3,3,3][j],[50,540,200,200,200,200][j])).join('') + '</TR>';\n    parts.push('<TR><TD COLSPAN=\"24\" BGCOLOR=\"#0d1b3e\" ALIGN=\"CENTER\"><FONT FACE=\"Arial\" POINT-SIZE=\"30\" COLOR=\"#ffffff\"><B>' + esc(company) + '  |  DAILY NET SALE VS TARGET</B></FONT></TD></TR>');\n    parts.push('<TR><TD COLSPAN=\"24\" BGCOLOR=\"#0d1b3e\" ALIGN=\"CENTER\"><FONT FACE=\"Arial\" POINT-SIZE=\"16\" COLOR=\"#e2e8f0\"><B>DATE : ' + esc(date) + '  |  TIME : ' + esc(now) + '</B></FONT></TD></TR>');\n    parts.push('<TR>' + cell('TOTAL TARGET  ' + money0(totalTarget),'#1e73be','CENTER',true,20,'#ffffff',18,6) + cell('TOTAL NET SALE  ' + money0(totalActual),'#14a2b8','CENTER',true,20,'#ffffff',18,6) + cell('DIFFERENCE  ' + signed(totalDiff),'#e66824','CENTER',true,20,'#ffffff',18,6) + cell('ACHIEVEMENT  ' + (totalAch === null ? 'N/A' : totalAch.toFixed(2) + '%'),'#269347','CENTER',true,20,'#ffffff',18,6) + '</TR>');\n    parts.push(header); parts.push(body); parts.push(total);\n    parts.push('<TR><TD COLSPAN=\"24\" BGCOLOR=\"#ffffff\" ALIGN=\"CENTER\"><FONT FACE=\"Arial\" POINT-SIZE=\"14\" COLOR=\"#475569\"><B>100%+ YELLOW  |  90%+ LIGHT BLUE  |  75%+ LIGHT PINK  |  BELOW 75% WHITE</B></FONT></TD></TR>');\n  }\n  const graph = 'digraph G { graph [bgcolor=\"#f4f7fb\", pad=\"0.18\"]; node [shape=plain, fontname=\"Arial\"]; report [label=<<TABLE BORDER=\"0\" CELLBORDER=\"1\" COLOR=\"#d5deea\" CELLSPACING=\"2\" CELLPADDING=\"4\">' + parts.join('') + '</TABLE>>]; }';\n  return { json: { body: { graph: graph.replace(/ COLSPAN=\"1\"/g, ''), format: 'png' } } };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -416,
+        -224
+      ],
+      "id": "986a5ce2-9d0c-4e52-b13d-7635b8a2f298",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://quickchart.io/graphviz",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -240,
+        -224
+      ],
+      "id": "b241ec0c-f3d1-47c6-8685-d851ab9d8be1",
+      "name": "HTTP Request1"
+    },
+    {
+      "parameters": {
+        "documentId": "SET_GOOGLE_SHEET_ID",
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1024,
+        -368
+      ],
+      "id": "faff0c00-8560-4275-807c-eb5cd873fadb",
+      "name": "Get row(s) in sheet1",
+      "executeOnce": true
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        -944,
+        -80
+      ],
+      "id": "5fa9f02a-9f02-4ff0-bf41-e562f5491ac7",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(item => item.json);\nconst today = $now.setZone('Asia/Colombo').toISODate();\nconst number = value => { const n = Number(String(value ?? '').replace(/,/g, '').trim()); return Number.isFinite(n) ? n : 0; };\nconst dateKey = value => {\n  if (typeof value === 'number' && Number.isFinite(value)) return new Date(Date.UTC(1899, 11, 30) + value * 86400000).toISOString().slice(0, 10);\n  const s = String(value ?? '').trim();\n  let m = s.match(/^(\\d{1,2})[-/.](\\d{1,2})[-/.](\\d{2,4})$/);\n  if (m) { const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]); return String(y).padStart(4, '0') + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[1]).padStart(2, '0'); }\n  m = s.match(/^(\\d{4}-\\d{2}-\\d{2})/);\n  return m ? m[1] : '';\n};\nconst mainTargets = rows.filter(r => r['Branch Name'] && dateKey(r.Date) === today).map(r => ({ branch: String(r['Branch Name']).trim(), target: number(r.Target) })).filter(r => r.branch);\nconst hotTargets = rows.filter(r => r.Branch && dateKey(r.Date) === today).map(r => ({ branch: String(r.Branch).trim(), target: number(r.Target) })).filter(r => r.branch && r.target > 0);\nconst bakeNames = new Set(['BB - BAKE BAR','BP2 - BOPITIYA 2','GP - GAMPAHA','KT - KUPPIYAWATTA','MK - MAKOLA','NH - NAHENA','RG - RAJAGIRIYA','TG2 - TOWN GANEMULLA 2','WR - WARAGODA']);\nreturn [\n { json: { reportDate: today, company: 'FLI SUPER', host: 'https://SET_FLI_ERP_HOST', user_index: 334, supplier: null, targets: mainTargets.filter(r => !bakeNames.has(r.branch.toUpperCase())) } },\n { json: { reportDate: today, company: 'Bake Bar', host: 'https://SET_BAKEBAR_ERP_HOST', user_index: 1094, supplier: null, targets: mainTargets.filter(r => bakeNames.has(r.branch.toUpperCase())) } },\n { json: { reportDate: today, company: 'SS HOT KITCHEN', host: 'https://SET_FLI_ERP_HOST', user_index: 334, supplier: 23328, targets: hotTargets } }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -768,
+        -224
+      ],
+      "id": "bcecd810-eee0-476f-bded-b3ec5649d6a1",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "1d110d98-4347-4163-80eb-514cae4ba976",
+      "name": "Every Day at 8 AM (Sri Lanka)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        560
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "ba07243d-a2cb-4b9d-9535-7a05af71240f",
+      "name": "Run Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        480,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const now = DateTime.now().setZone('Asia/Colombo');\nreturn Array.from({length: 7}, (_, i) => { const d = now.minus({days: i + 1}); return {json: {reportDate: d.toFormat('yyyy-MM-dd'), displayDate: d.toFormat('dd-MMM-yyyy')}}; });"
+      },
+      "id": "a6116867-6f3b-4e04-ad38-4a2890d113c5",
+      "name": "Prepare Last 7 Completed Days",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://SET_FLI_ERP_HOST/SET_REPORT_ENDPOINT",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({ item1: '', sub_category1: '', category1: '', tour_index: '', item_section: '', to_date1: null, t_date: $json.reportDate, branch: '', brand1: '', branch1: '', order_level1: '', item_type1: '', store1: '', supplier: '', tour_index1: null, style_index: '', so_no: null, general_type: null, cost_center: null, qty1: 0, qty_type: '5', sub_account: null, account_index: null, is_style_item: '1', stock_type: '1', product_type: null, item: '', company_index: 1 }) }}",
+        "options": {
+          "response": {
+            "responseFormat": "text",
+            "outputPropertyName": "csvText"
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth"
+      },
+      "id": "07a05a97-438e-42d6-8527-341edae055ba",
+      "name": "Download ERP Stock CSV by Date",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1040,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "function parseCsv(text) { const rows=[]; let row=[], cell='', quoted=false; for(let i=0;i<text.length;i++){ const c=text[i]; if(quoted){ if(c==='\"' && text[i+1]==='\"'){cell+='\"';i++;} else if(c==='\"'){quoted=false;} else cell+=c; } else if(c==='\"'){quoted=true;} else if(c===','){row.push(cell);cell='';} else if(c==='\\n'){row.push(cell);rows.push(row);row=[];cell='';} else if(c!=='\\r'){cell+=c;} } if(cell.length||row.length){row.push(cell);rows.push(row);} return rows.filter(r=>r.some(v=>String(v).trim()!=='')); }\nconst all=[]; const requests=$input.all(); const dates=$('Prepare Last 7 Completed Days').all(); for(let k=0;k<requests.length;k++){ const j={...requests[k].json,...dates[k].json}; const csv=String(requests[k].json.csvText ?? requests[k].json.data ?? requests[k].json.body ?? ''); if(!csv || !csv.includes('COST VALUE')) throw new Error('ERP response is not the expected stock value CSV. Check the saved ERP credential and report endpoint.'); const rows=parseCsv(csv); const headers=rows.shift().map(h=>h.trim().toUpperCase()); const idx=(n)=>headers.indexOf(n); const branchIdx=idx('BRANCH'), locIdx=idx('STOCK LOCATION'), costIdx=idx('COST VALUE'); if(branchIdx<0||locIdx<0||costIdx<0) throw new Error('Stock CSV headers do not match: expected BRANCH, STOCK LOCATION and COST VALUE.'); const map=new Map(); for(const r of rows){const branch=String(r[branchIdx]||'').trim();if(!branch||/^TOTAL$/i.test(branch))continue;const location=String(r[locIdx]||'').trim().toUpperCase();const value=Number(String(r[costIdx]||'0').replace(/,/g,''))||0; const g=map.get(branch)||{branch,mainStoreValue:0,returnStockValue:0,otherStoreValue:0,totalValue:0}; if(location.includes('RETURN'))g.returnStockValue+=value;else if(location.includes('MAIN')||location.includes('FLI HO'))g.mainStoreValue+=value;else g.otherStoreValue+=value;g.totalValue+=value;map.set(branch,g);} for(const v of map.values()) all.push({date:j.reportDate,label:j.displayDate,...v}); }\nreturn all.map(row=>({json:row}));"
+      },
+      "id": "f9467a6b-b784-40f9-9ea1-cc1f64ff5da4",
+      "name": "Group Main, Return and Other by Branch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all().map(i=>i.json); if(!rows.length) throw new Error('No branch stock rows returned by ERP.');\nconst dates=[...new Set(rows.map(r=>String(r.date||'')))].filter(Boolean).sort(); if(!dates.length) throw new Error('No report dates returned.'); const latest=dates.at(-1), previous=dates.length>1?dates.at(-2):null;\nconst branches=[...new Set(rows.map(r=>String(r.branch||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));\nconst blank=()=>({mainStoreValue:0,returnStockValue:0,otherStoreValue:0,totalValue:0});\nconst by=(b,d)=>rows.find(r=>r.branch===b&&r.date===d)||blank();\nconst sum=(key,d)=>rows.filter(r=>r.date===d).reduce((a,r)=>a+Number(r[key]||0),0);\nconst fmt=n=>Number(n||0).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:0});\nconst esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');\nconst cell=(s,bg,align='CENTER',bold=false,size=13,color='#0f172a',pad=8)=>`<TD BGCOLOR=\"${bg}\" ALIGN=\"${align}\" CELLPADDING=\"${pad}\"><FONT FACE=\"Arial\" POINT-SIZE=\"${size}\" COLOR=\"${color}\">${bold?'<B>'+s+'</B>':s}</FONT></TD>`;\nconst tMain=sum('mainStoreValue',latest), tReturn=sum('returnStockValue',latest), tOther=sum('otherStoreValue',latest), tTotal=sum('totalValue',latest), prevTotal=previous?sum('totalValue',previous):0, delta=tTotal-prevTotal;\nconst headers=['#','BRANCH','MAIN STORE','RETURN STOCK','OTHER STOCK','TOTAL STOCK VALUE','VS PREVIOUS DAY','7-DAY TREND'];\nconst title=`<TR><TD COLSPAN=\"8\" BGCOLOR=\"#0d1b3e\" ALIGN=\"CENTER\" CELLPADDING=\"12\"><FONT FACE=\"Arial\" POINT-SIZE=\"24\" COLOR=\"#ffffff\"><B>FLI SUPER | DAILY BALANCE STOCK VALUE</B></FONT></TD></TR><TR><TD COLSPAN=\"8\" BGCOLOR=\"#0d1b3e\" ALIGN=\"CENTER\" CELLPADDING=\"7\"><FONT FACE=\"Arial\" POINT-SIZE=\"13\" COLOR=\"#dbeafe\"><B>AS AT ${esc(latest)} | TREND ${esc(dates[0])} - ${esc(latest)} | ${branches.length} BRANCHES</B></FONT></TD></TR>`;\nconst summary='<TR>'+[['MAIN STORE',fmt(tMain),'#2563eb'],['RETURN STOCK',fmt(tReturn),'#0ea5a4'],['OTHER STOCK',fmt(tOther),'#f59e0b'],['TOTAL STOCK VALUE',fmt(tTotal),'#16a34a']].map(([label,value,bg])=>`<TD COLSPAN=\"2\" BGCOLOR=\"${bg}\" ALIGN=\"CENTER\" CELLPADDING=\"12\"><FONT FACE=\"Arial\" POINT-SIZE=\"11\" COLOR=\"#ffffff\"><B>${label}</B></FONT><BR/><FONT FACE=\"Arial\" POINT-SIZE=\"18\" COLOR=\"#ffffff\"><B>${value}</B></FONT></TD>`).join('')+'</TR>';\nconst head='<TR>'+headers.map((x,i)=>cell(x,'#0d1b3e',i===1?'LEFT':'CENTER',true,13,'#ffffff',10)).join('')+'</TR>';\nconst body=branches.map((b,i)=>{const r=by(b,latest), p=previous?by(b,previous):blank(), d=r.totalValue-p.totalValue;const vals=dates.map(dt=>Number(by(b,dt).totalValue||0));const min=Math.min(...vals),max=Math.max(...vals),spark=vals.map(v=>'▁▂▃▄▅▆▇█'[Math.min(7,Math.max(0,Math.round((v-min)/(max-min||1)*7)))]).join('');const cells=[String(i+1),esc(b),fmt(r.mainStoreValue),fmt(r.returnStockValue),fmt(r.otherStoreValue),fmt(r.totalValue),`${d<0?'(':''}${fmt(Math.abs(d))}${d<0?')':''}`,esc(spark)];return '<TR>'+cells.map((v,j)=>cell(v,i%2?'#eaf0f8':'#ffffff',j===1?'LEFT':'CENTER',j===5,12,'#0f172a',8)).join('')+'</TR>';}).join('');\nconst totalRow='<TR>'+['','TOTAL',fmt(tMain),fmt(tReturn),fmt(tOther),fmt(tTotal),`${delta<0?'(':''}${fmt(Math.abs(delta))}${delta<0?')':''}`,previous?'vs '+esc(previous.slice(5)):'N/A'].map((v,j)=>cell(v,'#0d1b3e',j===1?'LEFT':'CENTER',true,13,'#ffffff',10)).join('')+'</TR>';\nconst graph='digraph G { graph [bgcolor=\"#f1f5f9\", pad=\"0.15\"]; node [shape=plain, fontname=\"Arial\"]; report [label=<<TABLE BORDER=\"0\" CELLBORDER=\"1\" COLOR=\"#cbd5e1\" CELLSPACING=\"1\" CELLPADDING=\"3\">'+title+summary+head+body+totalRow+'</TABLE>>]; }';\nreturn [{json:{body:{graph,format:'png'},latestDate:latest,previousDate:previous,branchCount:branches.length,totalStockValue:tTotal,previousDayStockValue:prevTotal,change:tTotal-prevTotal}}];"
+      },
+      "id": "cb980bb5-b4a0-4481-815c-93e63088eaf9",
+      "name": "Build Stock Value Report Image",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1600,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://quickchart.io/graphviz",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "response": {
+            "neverError": false,
+            "responseFormat": "file"
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1760,
+        660
+      ],
+      "id": "f1c28420-695f-4f83-90a4-deea03319f37",
+      "name": "Render Stock Value Report PNG"
+    },
+    {
+      "parameters": {
+        "operation": "sendPhoto",
+        "chatId": "SET_TELEGRAM_CHAT_ID",
+        "binaryData": true,
+        "additionalFields": {
+          "caption": "FLI SUPER · Daily Balance Stock Value"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2020,
+        660
+      ],
+      "id": "7e42b188-ef6f-441a-b3b8-d02640c084e2",
+      "name": "Send Stock Value Report to Telegram",
+      "continueOnFail": false
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a photo message": {
+      "main": [
+        []
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "Send a photo message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet1": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Day at 8 AM (Sri Lanka)": {
+      "main": [
+        {
+          "node": "Prepare Last 7 Completed Days",
+          "type": "main",
+          "index": 0
+        }
+      ]
+    },
+    "Run Manually": {
+      "main": [
+        {
+          "node": "Prepare Last 7 Completed Days",
+          "type": "main",
+          "index": 0
+        }
+      ]
+    },
+    "Prepare Last 7 Completed Days": {
+      "main": [
+        {
+          "node": "Download ERP Stock CSV by Date",
+          "type": "main",
+          "index": 0
+        }
+      ]
+    },
+    "Download ERP Stock CSV by Date": {
+      "main": [
+        {
+          "node": "Group Main, Return and Other by Branch",
+          "type": "main",
+          "index": 0
+        }
+      ]
+    },
+    "Group Main, Return and Other by Branch": {
+      "main": [
+        {
+          "node": "Build Stock Value Report Image",
+          "type": "main",
+          "index": 0
+        }
+      ]
+    },
+    "Build Stock Value Report Image": {
+      "main": [
+        {
+          "node": "Render Stock Value Report PNG",
+          "type": "main",
+          "index": 0
+        }
+      ]
+    },
+    "Render Stock Value Report PNG": {
+      "main": [
+        {
+          "node": "Send Stock Value Report to Telegram",
+          "type": "main",
+          "index": 0
+        }
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timezone": "Asia/Colombo"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "tags": []
+}
