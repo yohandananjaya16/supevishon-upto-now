@@ -9,6 +9,13 @@ Public, credential-free n8n templates for FLI Super, Bake Bar, and SS Hot Kitche
 - Reports calculate target, actual, difference, achievement, and totals for Telegram.
 - Report rows use the achievement bands: 100%+ yellow, 90%+ light blue, 75%+ light pink, below 75% white.
 
+## Weekly target achievement
+
+
+- `weekly-target-achievement-workflow-template.json`: weekly target-vs-actual reports for FLI Super, Bake Bar, and SS Hot Kitchen. Uses monthly blocks (1–7, 8–14, 15–21, 22–month-end), runs at 00:00, 06:00, 12:00, and 18:00 Asia/Colombo, and includes a manual trigger.
+
+The weekly template sums target rows and actual net sales for the active date block, then reports the difference and achievement percentage. Configure company, group, user, supplier, sheet, ERP, and Telegram settings before use.
+
 ## Import and configure
 
 1. Import the required workflow JSON into n8n.
